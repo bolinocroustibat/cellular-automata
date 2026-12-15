@@ -32,7 +32,6 @@ export abstract class Automaton3D {
 	private isUserInteracting = false
 	protected renderer: THREE.WebGLRenderer
 	private animationFrameId?: number
-	private animationFrameCount = 0
 	renderInterval: NodeJS.Timeout
 
 	constructor(
@@ -140,7 +139,6 @@ export abstract class Automaton3D {
 	private animate = (): void => {
 		this.animationFrameId = requestAnimationFrame(this.animate)
 		this.controls.update()
-		this.animationFrameCount++
 
 		if (!this.isUserInteracting) {
 			this.cellGroup.rotation.x +=

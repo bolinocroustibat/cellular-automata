@@ -2,8 +2,6 @@ import chroma from "chroma-js"
 import type { Cell } from "../types/Cell"
 import type { RGB } from "../types/RGB"
 
-const MOVIES_PALETTES_API = import.meta.env.VITE_MOVIES_PALETTES_API
-
 export const pickRandomColors = (colorsCount: number): Cell[] => {
 	// For 2 colors, ensure sufficient contrast
 	if (colorsCount === 2) {
