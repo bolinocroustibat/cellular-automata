@@ -7,7 +7,7 @@ import { getAlgorithmFromRoute } from "./utils/getAlgorithmFromRoute"
 Sentry.init({
 	dsn: import.meta.env.VITE_SENTRY_DSN,
 	environment: import.meta.env.VITE_ENVIRONMENT,
-	release: APP_VERSION,
+	release: __APP_VERSION__,
 	integrations: [
 		Sentry.browserTracingIntegration(),
 		Sentry.replayIntegration(),

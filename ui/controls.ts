@@ -180,7 +180,7 @@ export class Controls {
 		this.pane.addBlade({
 			view: "text",
 			label: "Version",
-			value: `${APP_VERSION}`,
+			value: `${__APP_VERSION__}`,
 			parse: () => {},
 			disabled: true,
 		})
