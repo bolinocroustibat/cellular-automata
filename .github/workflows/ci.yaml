@@ -50,6 +50,8 @@ jobs:
   deploy:
     name: Deploy ${{ github.ref_name }} to ${{ github.ref_type == 'tag' && 'production' || 'staging' }}
     runs-on: ubuntu-latest
+    # One deploy at a time, so an older one cannot finish last
+    concurrency: deploy-${{ github.ref_type }}
     environment: ${{ github.ref_type == 'tag' && 'production' || 'staging' }}
     needs: check
     if: github.event_name == 'push'
