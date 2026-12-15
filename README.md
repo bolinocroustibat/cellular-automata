@@ -41,12 +41,14 @@ bun run dev
 ## Build for production
 
 Build for production with:
+
 ```bash
 bun run build
 ```
 ...it will create a production build in `./dist` folder.
 
 You can then preview the production build with:
+
 ```bash
 bun run preview
 ```
@@ -54,6 +56,7 @@ bun run preview
 ## Format and lint code with Biome
 
 Lint AND format with:
+
 ```bash
 biome check --write .
 ```

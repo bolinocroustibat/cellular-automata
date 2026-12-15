@@ -8,11 +8,11 @@ The 3D automata (`3d/`) simulate on the CPU and draw with `THREE.WebGLRenderer`.
 
 Measured CPU time per step at 100³ (headless, Bun):
 
-| Automaton | Per step |
-| --- | --- |
-| Conway 3D (branch `conway3D`) | 26.6 ms |
-| Entropy 3D | 68.6 ms |
-| CCA 3D | ~85 ms (estimated) |
+| Automaton                     | Per step           |
+| ----------------------------- | ------------------ |
+| Conway 3D (branch `conway3D`) | 26.6 ms            |
+| Entropy 3D                    | 68.6 ms            |
+| CCA 3D                        | ~85 ms (estimated) |
 
 ### What WebGPU speeds up
 

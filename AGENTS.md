@@ -102,17 +102,17 @@ Implement `clear()` so the interval and canvas or WebGL resources are released.
 
 ```typescript
 interface Settings {
-  algo: string
-  cca1dColorsCount?: number
-  cca2dColorsCount?: number
-  cca2dThreshold?: number
-  cca3dColorsCount?: number
-  cca3dThreshold?: number
-  cca3dCubeDimension?: number
-  entropyColorsCount?: number
-  resolution?: number
-  webglResolution?: number
-  palette?: string
+	algo: string
+	cca1dColorsCount?: number
+	cca2dColorsCount?: number
+	cca2dThreshold?: number
+	cca3dColorsCount?: number
+	cca3dThreshold?: number
+	cca3dCubeDimension?: number
+	entropyColorsCount?: number
+	resolution?: number
+	webglResolution?: number
+	palette?: string
 }
 ```
 
@@ -120,25 +120,25 @@ interface Settings {
 
 The Tweakpane selector writes `/${id}` into the URL. `getAlgorithmFromRoute()` reads the path and matches `VALID_ALGOS` without caring about case, so ids that contain a capital `D` still select the right algorithm. An unknown route falls back to `cca-2D-webgl`.
 
-| Id | Class | Notes |
-| --- | --- | --- |
-| `cca-1D` | CCA1D | Color-cycling waves |
-| `rule30` | Rule30 | Chaotic |
-| `rule90` | Rule90 | Sierpinski / fractal |
-| `rule110` | Rule110 | Turing complete |
-| `cca-2D` | CCA2D | Spirals and waves (canvas, not listed in the menu) |
-| `cca-2D-webgl` | CCA2DWebGL | Same rule, fragment shader (default) |
-| `cca-3D` | CCA3D | Three.js |
-| `conway` | ConwayAutomaton | Gliders and oscillators |
-| `conway-webgl` | Conway2DWebGL | Life on the GPU |
-| `immigration` | ImmigrationAutomaton | Life with 3 colors |
-| `immigration-webgl` | Immigration2DWebGL | Same rule, fragment shader |
-| `quadlife` | QuadLifeAutomaton | Life with 5 colors |
-| `quadlife-webgl` | QuadLife2DWebGL | Same rule, fragment shader |
-| `langton` | LangtonAutomaton | Highways after chaos |
-| `langton-webgl` | Langton2DWebGL | Ant on the GPU |
-| `entropy` | EntropyAutomaton | Color evolution |
-| `entropy-webgl` | Entropy2DWebGL | Same rule, fragment shader |
-| `entropy-3D` | Entropy3D | Same rule on 26 neighbors, Three.js |
+| Id                  | Class                | Notes                                              |
+| ------------------- | -------------------- | -------------------------------------------------- |
+| `cca-1D`            | CCA1D                | Color-cycling waves                                |
+| `rule30`            | Rule30               | Chaotic                                            |
+| `rule90`            | Rule90               | Sierpinski / fractal                               |
+| `rule110`           | Rule110              | Turing complete                                    |
+| `cca-2D`            | CCA2D                | Spirals and waves (canvas, not listed in the menu) |
+| `cca-2D-webgl`      | CCA2DWebGL           | Same rule, fragment shader (default)               |
+| `cca-3D`            | CCA3D                | Three.js                                           |
+| `conway`            | ConwayAutomaton      | Gliders and oscillators                            |
+| `conway-webgl`      | Conway2DWebGL        | Life on the GPU                                    |
+| `immigration`       | ImmigrationAutomaton | Life with 3 colors                                 |
+| `immigration-webgl` | Immigration2DWebGL   | Same rule, fragment shader                         |
+| `quadlife`          | QuadLifeAutomaton    | Life with 5 colors                                 |
+| `quadlife-webgl`    | QuadLife2DWebGL      | Same rule, fragment shader                         |
+| `langton`           | LangtonAutomaton     | Highways after chaos                               |
+| `langton-webgl`     | Langton2DWebGL       | Ant on the GPU                                     |
+| `entropy`           | EntropyAutomaton     | Color evolution                                    |
+| `entropy-webgl`     | Entropy2DWebGL       | Same rule, fragment shader                         |
+| `entropy-3D`        | Entropy3D            | Same rule on 26 neighbors, Three.js                |
 
 1D rules are the fastest, then 2D Life variants. CCA-2D is slower. CCA-3D is the slowest because of 3D rendering.
