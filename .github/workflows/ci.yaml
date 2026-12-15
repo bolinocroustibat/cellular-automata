@@ -57,12 +57,25 @@ jobs:
       VITE_ENVIRONMENT: ${{ github.ref_type == 'tag' && 'production' || 'staging' }}
       VITE_SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
       SERVER_PATH: ${{ github.ref_type == 'tag' && secrets.SERVER_PATH_PROD || secrets.SERVER_PATH_STAGING }}
-      # Read by vite.config.ts: on a tag, the deployed version and the Sentry release are the tag.
-      # Empty on main, so the build falls back to the package.json version.
-      APP_VERSION: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          # git describe needs the tags and the history
+          fetch-depth: 0
+
+      # On a tag, the version is the tag. On main, it looks like 6.3.2-3-g514f44f.
+      - name: Read version from git tags
+        id: version
+        run: |
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            version="$GITHUB_REF_NAME"
+          else
+            version=$(git describe --tags)
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
 
       - name: Cache Bun dependencies
         uses: actions/cache@v6
@@ -81,6 +94,8 @@ jobs:
         run: bun install --frozen-lockfile
 
       - name: Build for ${{ env.VITE_ENVIRONMENT }} with Bun and Vite
+        env:
+          APP_VERSION: ${{ steps.version.outputs.version }}
         run: bun run build
 
       - name: Setup SSH key
@@ -111,13 +126,13 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Create Sentry "${{ github.ref_name }}" release
+      - name: Create Sentry "${{ needs.deploy.outputs.version }}" release
         uses: getsentry/action-release@v3
         env:
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
         with:
           environment: ${{ github.ref_type == 'tag' && 'production' || 'staging' }}
-          release: ${{ github.ref_name }}
+          release: ${{ needs.deploy.outputs.version }}
 
   create-github-release:
     name: Create GitHub release ${{ github.ref_name }}
