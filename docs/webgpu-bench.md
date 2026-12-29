@@ -127,3 +127,20 @@ Machine: Apple M5 Pro (macOS), 120 Hz display · Browser: Chrome 156 · GPU: App
 At 100³ the CPU step (53–69 ms) costs 2–3× the draw (22–23 ms), and it is what drops the frame rate. The simulation is the bottleneck, so step 1 goes ahead. The draw alone already exceeds a 60 fps frame at 100³: it will be the next limit.
 
 With WebGPU, a step at 100³ takes 6–7 ms instead of 53–69 ms (8–10×), and drawing takes 10 ms instead of 22–23 ms (2.2×), since the colors no longer go up from the CPU. Every size now holds the display's 120 fps at the app's 12 updates/s. Drawing is now the larger cost at every size.
+
+### WebGPU at 20 updates/s, render loop paused while timing
+
+Same machine and browser, cubes up to 128³ (`bench: pause the 3D render loop while timing`).
+
+| Algorithm  | Cube | ms/step | ms/draw | fps at 20 updates/s |
+| ---------- | ---- | ------- | ------- | ------------------- |
+| CCA 3D     | 30³  | 1.0     | 1.8     | 120                 |
+| CCA 3D     | 60³  | 1.0     | 5.7     | 120                 |
+| CCA 3D     | 100³ | 1.0     | 6.0     | 120                 |
+| CCA 3D     | 128³ | 1.1     | 11.0    | 103                 |
+| Entropy 3D | 30³  | 1.0     | 2.1     | 120                 |
+| Entropy 3D | 60³  | 1.0     | 5.6     | 120                 |
+| Entropy 3D | 100³ | 1.0     | 6.0     | 120                 |
+| Entropy 3D | 128³ | 1.2     | 10.5    | 109                 |
+
+A step costs about 1 ms at every size, mostly the round trip to the GPU: against the 53–69 ms CPU step of WebGL2 at 100³, that is over 50×. Drawing sets the frame rate: 6 ms at 100³ holds 120 fps, and 10.5–11 ms at 128³ gives 103–109 fps.
