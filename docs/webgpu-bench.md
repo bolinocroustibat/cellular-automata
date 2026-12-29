@@ -87,6 +87,8 @@ What each column measures:
 - **ms/draw**: median time of one frame, from `render()` until the GPU is done (30 frames, each after a step, so it includes the color upload).
 - **fps at 12 updates/s**: animation frames per second over 3 s while the automaton runs at the app's rate (`ui/controls.ts`). The tables below were measured at 12 updates/s; the app now runs at 20, and the page measures that rate and adds 128³.
 
+Caveat on the tables below: the render loop kept running during the ms/step and ms/draw timings, and `finish()` also waited for its frames. The WebGL2 ms/step is unaffected (a synchronous CPU step), but the WebGPU ms/step and both ms/draw columns are overstated. The page now pauses the loop while it times; with it, a WebGPU step takes about 1 ms at every size up to 128³ (headless).
+
 Machine: Apple M5 Pro (macOS), 120 Hz display · Browser: Chrome 156 · GPU: Apple M5 Pro (WebGL2 through ANGLE Metal, WebGPU on metal-3) · 2026-12-29
 
 ### ms per step

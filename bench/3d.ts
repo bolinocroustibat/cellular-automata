@@ -30,6 +30,8 @@ interface Benchable {
 	draw(): void
 	finish(): Promise<void>
 	start(updatesPerSecond: number): void
+	pauseRendering(): void
+	resumeRendering(): void
 }
 
 function isBenchable(value: unknown): value is Benchable {
@@ -39,7 +41,9 @@ function isBenchable(value: unknown): value is Benchable {
 		typeof candidate.step === "function" &&
 		typeof candidate.draw === "function" &&
 		typeof candidate.finish === "function" &&
-		typeof candidate.start === "function"
+		typeof candidate.start === "function" &&
+		typeof candidate.pauseRendering === "function" &&
+		typeof candidate.resumeRendering === "function"
 	)
 }
 
@@ -77,6 +81,8 @@ async function benchOne(algo: string, size: number): Promise<Result> {
 	if (!isBenchable(automaton)) throw new Error(`${algo} has no bench API`)
 	const bench = automaton
 	try {
+		// The render loop would add its own frames to the GPU queue, and finish() would wait for them.
+		bench.pauseRendering()
 		for (let i = 0; i < 3; i++) {
 			bench.step()
 			bench.draw()
@@ -104,6 +110,7 @@ async function benchOne(algo: string, size: number): Promise<Result> {
 			await nextFrame()
 		}
 
+		bench.resumeRendering()
 		bench.start(APP_UPDATES_PER_SECOND)
 		let frames = 0
 		const start = await nextFrame()

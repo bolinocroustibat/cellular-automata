@@ -192,6 +192,17 @@ export abstract class Automaton3D {
 		]
 	}
 
+	/** Bench API: stops the render loop, so timings only see the bench's own GPU work. */
+	pauseRendering(): void {
+		if (this.animationFrameId) cancelAnimationFrame(this.animationFrameId)
+		this.animationFrameId = undefined
+	}
+
+	/** Bench API: restarts the render loop. */
+	resumeRendering(): void {
+		if (!this.animationFrameId) this.animate()
+	}
+
 	/** Bench API: draws one frame. */
 	draw(): void {
 		this.renderer.render(this.scene, this.camera)
