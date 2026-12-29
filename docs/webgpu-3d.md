@@ -1,6 +1,16 @@
 # Plan: WebGPU for the 3D automata
 
-Status: not started.
+Status: steps 0–2 done for CCA 3D and Entropy 3D. Step 3 waits for Conway 3D (branch `conway3D`) to reach `main`. Step 4 waits for the WebGPU measurements in [webgpu-3d-bench.md](webgpu-3d-bench.md).
+
+Implementation notes:
+
+- Steps 1 and 2 were done together: the intermediate renderer switch with CPU simulation would have been thrown away.
+- After each step, the next state is copied into the current one by a second compute pass, instead of swapping buffers. The cubes then always read the same buffer. The copy is cheap next to the rule.
+- The 26 neighbors are unrolled at graph build time in TypeScript, so the TSL has no loops. Entropy also unrolls its per-color counts (at most 10 colors).
+- The palette is converted with `THREE.Color` into the working color space, as before, so `paletteToFloat32()` (raw sRGB) is not used.
+- `WebGPURenderer` gets `alpha: false` to keep the black background of `WebGLRenderer`.
+- Opening `/cca-3D` or `/entropy-3D` directly passed no color count, so the cube had no colors and showed nothing. The factory now defaults to the controls' values (5 colors, threshold 4).
+- Parity was checked outside the repo: 0 different cells over 20 steps against JS replicas of the CPU rules (CCA with thresholds 4 and 7, Entropy with 4 and 10 colors, hash replicated).
 
 ## Why
 

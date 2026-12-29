@@ -18,6 +18,7 @@ import {
 	Langton2DWebGPU,
 	QuadLife2DWebGPU,
 } from "../2d-webgpu"
+import type { Automaton3D } from "../3d/automaton3d"
 import { CCA3D } from "../3d/cca"
 import { Entropy3D } from "../3d/entropy"
 import type { Settings } from "../types/Settings"
@@ -31,6 +32,12 @@ async function initGpu<T extends Automaton2DWebGPU>(
 ): Promise<T> {
 	await automaton.init()
 	automaton.setStepsPerFrame(stepsPerFrame)
+	return automaton
+}
+
+/** Finishes the async WebGPU setup of a 3D automaton. */
+async function initGpu3D<T extends Automaton3D>(automaton: T): Promise<T> {
+	await automaton.init()
 	return automaton
 }
 
@@ -94,14 +101,16 @@ export abstract class Automaton {
 						stepsPerFrame,
 					)
 				case "cca-3D":
-					return new CCA3D(
-						canvasEl,
-						width,
-						height,
-						settings.cca3dCubeDimension ?? 30,
-						settings.cca3dThreshold,
-						settings.cca3dColorsCount,
-						paletteColors,
+					return await initGpu3D(
+						new CCA3D(
+							canvasEl,
+							width,
+							height,
+							settings.cca3dCubeDimension ?? 30,
+							settings.cca3dThreshold ?? 4,
+							settings.cca3dColorsCount ?? 5,
+							paletteColors,
+						),
 					)
 				case "conway":
 					return new ConwayAutomaton(canvasEl, width, height, resolution)
@@ -189,13 +198,15 @@ export abstract class Automaton {
 						stepsPerFrame,
 					)
 				case "entropy-3D":
-					return new Entropy3D(
-						canvasEl,
-						width,
-						height,
-						settings.cca3dCubeDimension ?? 30,
-						settings.entropyColorsCount ?? 4,
-						paletteColors,
+					return await initGpu3D(
+						new Entropy3D(
+							canvasEl,
+							width,
+							height,
+							settings.cca3dCubeDimension ?? 30,
+							settings.entropyColorsCount ?? 4,
+							paletteColors,
+						),
 					)
 				default:
 					throw new Error(`Unknown algorithm: ${settings.algo}`)

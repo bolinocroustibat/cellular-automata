@@ -1,19 +1,17 @@
 // Bench for the 3D automata. Served by `bun run dev` at /bench-3d.html.
-// Per cube size: CPU time per step, GPU time per frame, and fps at the app's update rate.
+// Per cube size: time per step, GPU time per frame, and fps at the app's update rate.
 // See docs/webgpu-3d-bench.md.
 import { Automaton } from "../core/Automaton"
 import type { Settings } from "../types/Settings"
 
 // Backend-specific part: the only lines to change when the backend changes.
-const BACKEND = "WebGL2"
+const BACKEND = "WebGPU"
 
-function gpuInfo(): string {
-	const gl = document.createElement("canvas").getContext("webgl2")
-	if (!gl) return "no WebGL2"
-	const info = gl.getExtension("WEBGL_debug_renderer_info")
-	return String(
-		gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER),
-	)
+async function gpuInfo(): Promise<string> {
+	const adapter = await navigator.gpu?.requestAdapter()
+	if (!adapter) return "no WebGPU"
+	const { vendor, architecture, description } = adapter.info
+	return [vendor, architecture, description].filter(Boolean).join(" ")
 }
 // End of the backend-specific part.
 
@@ -90,6 +88,7 @@ async function benchOne(algo: string, size: number): Promise<Result> {
 		for (let i = 0; i < STEPS; i++) {
 			const start = performance.now()
 			bench.step()
+			await bench.finish()
 			steps.push(performance.now() - start)
 			await nextFrame()
 		}
@@ -129,10 +128,10 @@ async function benchOne(algo: string, size: number): Promise<Result> {
 const format = (value: number): string =>
 	value >= 100 ? Math.round(value).toString() : value.toFixed(1)
 
-function render(results: Result[], runs: number): void {
+async function render(results: Result[], runs: number): Promise<void> {
 	const header =
-		"<tr><th>Algorithm</th><th>cube</th><th>ms/step (CPU)</th>" +
-		`<th>ms/draw (GPU)</th><th>fps at ${APP_UPDATES_PER_SECOND} updates/s</th></tr>`
+		"<tr><th>Algorithm</th><th>cube</th><th>ms/step</th>" +
+		`<th>ms/draw</th><th>fps at ${APP_UPDATES_PER_SECOND} updates/s</th></tr>`
 	const rows = results
 		.map(
 			(r) =>
@@ -144,7 +143,7 @@ function render(results: Result[], runs: number): void {
 		backend: BACKEND,
 		date: new Date().toISOString(),
 		userAgent: navigator.userAgent,
-		gpu: gpuInfo(),
+		gpu: await gpuInfo(),
 		size: `${WIDTH}x${HEIGHT}`,
 		runs,
 		results,
@@ -176,7 +175,7 @@ async function run(): Promise<void> {
 		}
 	}
 	statusEl.textContent = "Done."
-	render(results, runs)
+	await render(results, runs)
 }
 
 const runButton = document.getElementById("run") as HTMLButtonElement

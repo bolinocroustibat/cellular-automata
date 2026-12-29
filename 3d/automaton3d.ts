@@ -1,9 +1,29 @@
-import * as THREE from "three"
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls"
+import {
+	Fn,
+	instancedArray,
+	instanceIndex,
+	select,
+	storage,
+	uint,
+	vertexStage,
+} from "three/tsl"
+import * as THREE from "three/webgpu"
 import type { Cell } from "../types/Cell"
 import type { RGB } from "../types/RGB"
+import { getGpuDevice, WebGPUUnavailableError } from "../utils/gpuDevice"
 import { pickColors } from "../utils/pickColors"
 
+/** A uint node of the TSL graph. */
+export type UintNode = ReturnType<typeof uint>
+
+type StorageNode = ReturnType<typeof instancedArray>
+
+/**
+ * Base for the 3D automata, on WebGPU only. The state lives in a GPU storage buffer of color ids,
+ * `index = x + y * N + z * N²`; a compute shader writes each next generation, and the instanced
+ * cubes read their color from it. Nothing goes back to the CPU.
+ */
 export abstract class Automaton3D {
 	protected canvasEl: HTMLCanvasElement
 	protected width: number
@@ -13,12 +33,11 @@ export abstract class Automaton3D {
 	protected cellSize: number
 	protected cellFilling: number
 	protected colors: Cell[]
-	/** Color id per cell, flat: index = x + y * N + z * N². */
-	protected state!: Uint8Array
-	/** Next state, written by update() then swapped in by commitState(). */
-	protected bufferState!: Uint8Array
-	/** Color per id in the renderer's working color space, three floats per id. */
-	private readonly paletteRgb: Float32Array
+	/** Color id per cell, read by the cubes. */
+	protected state!: StorageNode
+	/** Next state, written by the rule then copied into state. */
+	protected nextState!: StorageNode
+	private stepNodes!: THREE.ComputeNode[]
 	private initialRotationSpeed: number
 	private rotationDirectionX: number
 	private rotationDirectionY: number
@@ -28,9 +47,10 @@ export abstract class Automaton3D {
 	/** One instance per cell: a single draw call for the whole cube. */
 	protected cells!: THREE.InstancedMesh
 	protected camera: THREE.PerspectiveCamera
-	protected controls: OrbitControls
+	protected controls!: OrbitControls
 	private isUserInteracting = false
-	protected renderer: THREE.WebGLRenderer
+	protected renderer!: THREE.WebGPURenderer
+	private device!: GPUDevice
 	private animationFrameId?: number
 	renderInterval: NodeJS.Timeout
 
@@ -42,8 +62,6 @@ export abstract class Automaton3D {
 		colorsCount: number,
 		paletteColors?: RGB[],
 	) {
-		this.clear()
-
 		this.canvasEl = canvasEl
 		this.width = width
 		this.height = height
@@ -55,14 +73,6 @@ export abstract class Automaton3D {
 
 		this.halfCubeDimension = this.cubeDimension / 2
 
-		// setRGB reads the palette in the working color space, as the per-mesh materials did.
-		const color = new THREE.Color()
-		this.paletteRgb = new Float32Array(this.colors.length * 3)
-		for (const { id, colorRgb } of this.colors) {
-			color.setRGB(colorRgb[0] / 255, colorRgb[1] / 255, colorRgb[2] / 255)
-			color.toArray(this.paletteRgb, id * 3)
-		}
-
 		this.scene = new THREE.Scene()
 		this.cellGroup = new THREE.Group()
 		this.cellGroup.position.set(0, 0, 0)
@@ -71,15 +81,25 @@ export abstract class Automaton3D {
 		this.camera = new THREE.PerspectiveCamera(75, width / height, 0.1, 1000)
 		this.camera.position.set(200, 200, 300)
 		this.camera.lookAt(0, 0, 0)
+	}
 
-		this.renderer = new THREE.WebGLRenderer()
+	/** Async setup, awaited by Automaton.create(). Throws WebGPUUnavailableError without WebGPU. */
+	async init(): Promise<void> {
+		// Getting the device first means WebGPURenderer never falls back to WebGL 2 on its own.
+		this.device = await getGpuDevice()
+		this.renderer = new THREE.WebGPURenderer({
+			canvas: this.canvasEl,
+			device: this.device,
+			// Opaque black background, like WebGLRenderer's default.
+			alpha: false,
+		})
+		await this.renderer.init()
+		const backend = this.renderer.backend as { isWebGPUBackend?: boolean }
+		if (!backend.isWebGPUBackend)
+			throw new WebGPUUnavailableError("WebGPURenderer is not on WebGPU")
 		this.renderer.setSize(this.width, this.height)
 
-		if (this.canvasEl) {
-			this.canvasEl.replaceWith(this.renderer.domElement)
-		}
-
-		this.controls = new OrbitControls(this.camera, this.renderer.domElement)
+		this.controls = new OrbitControls(this.camera, this.canvasEl)
 		this.controls.enableDamping = true
 		this.controls.dampingFactor = 0.05
 		this.controls.rotateSpeed = 0.5
@@ -89,6 +109,7 @@ export abstract class Automaton3D {
 		})
 
 		this.setInitialState()
+		this.stepNodes = this.createStepNodes()
 		this.renderer.render(this.scene, this.camera)
 		this.setRandomRotationDirections()
 		this.animate()
@@ -104,6 +125,8 @@ export abstract class Automaton3D {
 			clearInterval(this.renderInterval)
 		}
 
+		this.controls?.dispose()
+
 		if (this.cells) {
 			this.cells.geometry.dispose()
 			if (this.cells.material instanceof THREE.Material) {
@@ -116,18 +139,8 @@ export abstract class Automaton3D {
 			this.scene.remove(this.cellGroup)
 		}
 
-		if (this.renderer) {
-			this.renderer.dispose()
-			const rendererDomElement = this.renderer.domElement
-			if (rendererDomElement.parentElement) {
-				const newCanvas = document.createElement("canvas")
-				newCanvas.id = "canvas"
-				rendererDomElement.parentElement.replaceChild(
-					newCanvas,
-					rendererDomElement,
-				)
-			}
-		}
+		// The shared device stays: the renderer only destroys a device it created.
+		this.renderer?.dispose()
 	}
 
 	private setRandomRotationDirections(): void {
@@ -159,13 +172,14 @@ export abstract class Automaton3D {
 
 		const intervalMs = 1000 / stateUpdatesPerSecond
 		this.renderInterval = setInterval(() => {
-			this.update()
+			this.step()
 		}, intervalMs)
 	}
 
-	/** Bench API: one simulation step. */
+	/** One generation on the GPU: the rule writes nextState, then nextState is copied into state. */
 	step(): void {
-		this.update()
+		this.beforeStep()
+		this.renderer.compute(this.stepNodes)
 	}
 
 	/** Bench API: draws one frame. */
@@ -174,57 +188,95 @@ export abstract class Automaton3D {
 	}
 
 	/** Bench API: resolves once the GPU has finished the submitted work. */
-	async finish(): Promise<void> {
-		// Reading a pixel of the default framebuffer waits for every draw before it.
-		const gl = this.renderer.getContext()
-		gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4))
+	finish(): Promise<void> {
+		return this.device.queue.onSubmittedWorkDone()
 	}
 
-	/** Write the next generation into bufferState, then call commitState(). */
-	protected abstract update(): void
+	/**
+	 * The rule, as a TSL expression: the next color id of a cell from its own id and the ids of
+	 * its 26 neighbors (wrapped on every axis).
+	 */
+	protected abstract rule(current: UintNode, neighbors: UintNode[]): UintNode
 
-	/** Recolor the cells that changed, then make bufferState the current state. */
-	protected commitState(): void {
-		const instanceColor = this.cells.instanceColor
-		if (!instanceColor) return
-		const rgb = instanceColor.array as Float32Array
-		let changed = false
-		for (let i = 0; i < this.state.length; i++) {
-			const id = this.bufferState[i]
-			if (id !== this.state[i]) {
-				rgb.set(this.paletteRgb.subarray(id * 3, id * 3 + 3), i * 3)
-				changed = true
+	/** Runs before each step, e.g. to change a per-step uniform. */
+	protected beforeStep(): void {}
+
+	private createStepNodes(): THREE.ComputeNode[] {
+		const n = this.cubeDimension
+		const count = n * n * n
+		const state = this.state
+		const nextState = this.nextState
+
+		const stepNode = Fn(() => {
+			const i = instanceIndex
+			const x = i.mod(uint(n)).toVar()
+			const y = i.div(uint(n)).mod(uint(n)).toVar()
+			const z = i.div(uint(n * n)).toVar()
+			// Wrapped coordinates of the previous, current and next slice on each axis.
+			const wrapped = (v: UintNode): UintNode[] => [
+				select(v.equal(uint(0)), uint(n - 1), v.sub(uint(1))).toVar(),
+				v,
+				select(v.equal(uint(n - 1)), uint(0), v.add(uint(1))).toVar(),
+			]
+			const xs = wrapped(x)
+			const ys = wrapped(y).map((v) => v.mul(uint(n)).toVar())
+			const zs = wrapped(z).map((v) => v.mul(uint(n * n)).toVar())
+			const neighbors: UintNode[] = []
+			for (let dz = 0; dz < 3; dz++) {
+				for (let dy = 0; dy < 3; dy++) {
+					for (let dx = 0; dx < 3; dx++) {
+						if (dz === 1 && dy === 1 && dx === 1) continue
+						neighbors.push(
+							state.element(xs[dx].add(ys[dy]).add(zs[dz])).toVar(),
+						)
+					}
+				}
 			}
-		}
-		;[this.state, this.bufferState] = [this.bufferState, this.state]
-		if (changed) instanceColor.needsUpdate = true
+			nextState.element(i).assign(this.rule(state.element(i), neighbors))
+		})().compute(count)
+
+		const copyNode = Fn(() => {
+			state.element(instanceIndex).assign(nextState.element(instanceIndex))
+		})().compute(count)
+
+		return [stepNode, copyNode]
 	}
 
 	protected setInitialState = (): void => {
 		const n = this.cubeDimension
 		const count = n * n * n
-		this.state = new Uint8Array(count)
-		this.bufferState = new Uint8Array(count)
+		this.state = instancedArray(count, "uint")
+		this.nextState = instancedArray(count, "uint")
+		const ids = this.state.value.array as Uint32Array
 
 		const size = this.cellSize * this.cellFilling
 		const geometry = new THREE.BoxGeometry(size, size, size)
-		const material = new THREE.MeshBasicMaterial({
+		const material = new THREE.MeshBasicNodeMaterial({
 			transparent: true,
 			opacity: 0.1,
 			depthWrite: false,
 		})
+		// Palette in the working color space, as THREE.Color reads it: one vec4 per color id.
+		const color = new THREE.Color()
+		const paletteRgba = new Float32Array(this.colors.length * 4)
+		for (const { id, colorRgb } of this.colors) {
+			color.setRGB(colorRgb[0] / 255, colorRgb[1] / 255, colorRgb[2] / 255)
+			paletteRgba.set([color.r, color.g, color.b, 1], id * 4)
+		}
+		const palette = instancedArray(paletteRgba, "vec4").toReadOnly()
+		// A vertex shader can only read storage buffers: use a read-only view of the state.
+		const ids3d = storage(this.state.value, "uint").toReadOnly()
+		material.colorNode = vertexStage(
+			palette.element(ids3d.element(instanceIndex)).xyz,
+		)
 		this.cells = new THREE.InstancedMesh(geometry, material, count)
-		const rgb = new Float32Array(count * 3)
-		this.cells.instanceColor = new THREE.InstancedBufferAttribute(rgb, 3)
 
 		const matrix = new THREE.Matrix4()
 		for (let z = 0; z < n; z++) {
 			for (let y = 0; y < n; y++) {
 				for (let x = 0; x < n; x++) {
 					const i = x + y * n + z * n * n
-					const id = Math.floor(Math.random() * this.colors.length)
-					this.state[i] = id
-					rgb.set(this.paletteRgb.subarray(id * 3, id * 3 + 3), i * 3)
+					ids[i] = Math.floor(Math.random() * this.colors.length)
 					matrix.makeTranslation(
 						(x - this.halfCubeDimension) * this.cellSize,
 						(y - this.halfCubeDimension) * this.cellSize,

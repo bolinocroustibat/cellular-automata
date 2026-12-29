@@ -1,63 +1,49 @@
-import { Automaton3D } from "../automaton3d"
+import { instanceIndex, max, select, uint, uniform, wgslFn } from "three/tsl"
+import { LOWBIAS32_WGSL } from "../../utils/wgsl/hash"
+import { Automaton3D, type UintNode } from "../automaton3d"
+
+const lowbias32 = wgslFn(LOWBIAS32_WGSL)
 
 /** Each cell takes the most frequent color among its 26 neighbors, ties broken at random. */
 export class Entropy3D extends Automaton3D {
-	protected update(): void {
-		const n = this.cubeDimension
-		const plane = n * n
-		const colorsCount = this.colors.length
-		const state = this.state
-		// Wrapped offsets of the previous, current and next slice on each axis.
-		const zs = new Int32Array(3)
-		const ys = new Int32Array(3)
-		const xs = new Int32Array(3)
-		const occurrences = new Uint8Array(colorsCount)
-		const mostFrequentIds = new Uint8Array(colorsCount)
+	/** Changes every step, so ties do not always break the same way. */
+	private readonly seed = uniform(0, "uint")
 
-		for (let z = 0; z < n; z++) {
-			zs[0] = ((z + n - 1) % n) * plane
-			zs[1] = z * plane
-			zs[2] = ((z + 1) % n) * plane
-			for (let y = 0; y < n; y++) {
-				ys[0] = ((y + n - 1) % n) * n
-				ys[1] = y * n
-				ys[2] = ((y + 1) % n) * n
-				for (let x = 0; x < n; x++) {
-					xs[0] = (x + n - 1) % n
-					xs[1] = x
-					xs[2] = (x + 1) % n
+	protected beforeStep(): void {
+		this.seed.value = Math.floor(Math.random() * 2 ** 32)
+	}
 
-					occurrences.fill(0)
-					for (let dz = 0; dz < 3; dz++) {
-						for (let dy = 0; dy < 3; dy++) {
-							const row = zs[dz] + ys[dy]
-							for (let dx = 0; dx < 3; dx++) {
-								if (dz === 1 && dy === 1 && dx === 1) continue
-								occurrences[state[row + xs[dx]]]++
-							}
-						}
-					}
-
-					let maxCount = 0
-					let tiesCount = 0
-					for (let id = 0; id < colorsCount; id++) {
-						if (occurrences[id] > maxCount) {
-							maxCount = occurrences[id]
-							mostFrequentIds[0] = id
-							tiesCount = 1
-						} else if (occurrences[id] === maxCount && maxCount > 0) {
-							mostFrequentIds[tiesCount++] = id
-						}
-					}
-
-					this.bufferState[zs[1] + ys[1] + x] =
-						tiesCount === 1
-							? mostFrequentIds[0]
-							: mostFrequentIds[Math.floor(Math.random() * tiesCount)]
-				}
-			}
-		}
-
-		this.commitState()
+	protected rule(_current: UintNode, neighbors: UintNode[]): UintNode {
+		const counts = this.colors.map((_, id) =>
+			neighbors
+				.reduce<UintNode>(
+					(sum, neighbor) =>
+						sum.add(select(neighbor.equal(uint(id)), uint(1), uint(0))),
+					uint(0),
+				)
+				.toVar(),
+		)
+		const maxCount = counts
+			.reduce<UintNode>((a, b) => max(a, b), uint(0))
+			.toVar()
+		const isTie = counts.map((count) => count.equal(maxCount))
+		const tiesCount = isTie
+			.reduce<UintNode>(
+				(sum, tie) => sum.add(select(tie, uint(1), uint(0))),
+				uint(0),
+			)
+			.toVar()
+		// The pick-th tied color, from a hash of the cell and the step.
+		const hash = lowbias32({
+			value: instanceIndex.add(this.seed.mul(uint(2246822519))),
+		}) as UintNode
+		const pick = hash.mod(tiesCount).toVar()
+		let result: UintNode = uint(0)
+		let rank: UintNode = uint(0)
+		isTie.forEach((tie, id) => {
+			result = select(tie.and(rank.equal(pick)), uint(id), result)
+			rank = rank.add(select(tie, uint(1), uint(0)))
+		})
+		return result
 	}
 }
