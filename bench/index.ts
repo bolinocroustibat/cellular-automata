@@ -3,30 +3,29 @@
 // Conway click latency and context leaks. See docs/webgpu-2d.md, "Measuring".
 import { Automaton } from "../core/Automaton"
 import type { Settings } from "../types/Settings"
+import { getGpuDevice } from "../utils/gpuDevice"
 
 // Backend-specific part: the only lines to change when the backend changes.
-const BACKEND = "WebGL2"
+const BACKEND = "WebGPU"
 const ALGOS = {
-	cca: "cca-2D-webgl",
-	conway: "conway-webgl",
-	immigration: "immigration-webgl",
-	quadlife: "quadlife-webgl",
-	entropy: "entropy-webgl",
-	langton: "langton-webgl",
+	cca: "cca-2D-webgpu",
+	conway: "conway-webgpu",
+	immigration: "immigration-webgpu",
+	quadlife: "quadlife-webgpu",
+	entropy: "entropy-webgpu",
+	langton: "langton-webgpu",
 } as const
 
-function gpuInfo(): string {
-	const gl = document.createElement("canvas").getContext("webgl2")
-	if (!gl) return "no WebGL2"
-	const ext = gl.getExtension("WEBGL_debug_renderer_info")
-	return ext
-		? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL))
-		: String(gl.getParameter(gl.RENDERER))
+async function gpuInfo(): Promise<string> {
+	const adapter = await navigator.gpu?.requestAdapter()
+	if (!adapter) return "no WebGPU"
+	const { vendor, architecture, description } = adapter.info
+	return [vendor, architecture, description].filter(Boolean).join(" ")
 }
 
-/** Counts lost GPU contexts on a canvas (WebGL drops the oldest ones when too many are alive). */
-function watchContextLoss(canvas: HTMLCanvasElement, onLost: () => void): void {
-	canvas.addEventListener("webglcontextlost", onLost)
+/** Counts GPU losses during the resets. WebGPU shares one device: count its loss. */
+function watchContextLoss(onLost: () => void): void {
+	void getGpuDevice().then((device) => device.lost.then(onLost))
 }
 // End of the backend-specific part.
 
@@ -96,7 +95,7 @@ async function create(
 		cca2dColorsCount: 8,
 		cca2dThreshold: 2,
 		entropyColorsCount: 4,
-		webglResolution: 1,
+		webgpuResolution: 1,
 	}
 	const automaton = await Automaton.create(canvas, WIDTH, HEIGHT, settings)
 	if (!isBenchable(automaton)) throw new Error(`${algo} has no bench API`)
@@ -228,9 +227,9 @@ async function benchAlgo(name: keyof typeof ALGOS): Promise<AlgoResult> {
 /** Creates and cleans up RESETS automata in a row, as window resizes do. */
 async function leaks(): Promise<number> {
 	let lost = 0
+	watchContextLoss(() => lost++)
 	for (let i = 0; i < RESETS; i++) {
 		const canvas = freshCanvas()
-		watchContextLoss(canvas, () => lost++)
 		const { automaton } = await create(ALGOS.cca, canvas)
 		await nextFrame()
 		Automaton.cleanup(automaton)
@@ -269,6 +268,7 @@ function render(
 	results: AlgoResult[],
 	lostContexts: number,
 	runs: number,
+	gpu: string,
 ): void {
 	const header =
 		"<tr><th>Algorithm</th><th>steps/s</th><th>ms/step</th><th>cell·steps/s</th>" +
@@ -287,7 +287,7 @@ function render(
 		backend: BACKEND,
 		date: new Date().toISOString(),
 		userAgent: navigator.userAgent,
-		gpu: gpuInfo(),
+		gpu,
 		size: `${WIDTH}x${HEIGHT}`,
 		runs,
 		lostContextsAfterResets: lostContexts,
@@ -320,6 +320,7 @@ async function run(): Promise<void> {
 		names.map((name) => medianOfRuns(perAlgo.get(name) ?? [])),
 		lostContexts,
 		runs,
+		await gpuInfo(),
 	)
 }
 

@@ -30,7 +30,7 @@ Use Three.js `WebGPURenderer` with TSL compute shaders, not raw WebGPU:
 - Keep the scene, `InstancedMesh`, OrbitControls and rotation.
 - Import from `three/webgpu`. Write the rules in TSL, which compiles to WGSL.
 - 100 % WebGPU, no WebGL fallback. `WebGPURenderer` falls back to WebGL 2 on its own when WebGPU is missing, so this has to be blocked. Check WebGPU support with the shared `getGpuDevice()` before creating the renderer, show the "WebGPU required" message when it is missing, and do not create the renderer.
-- The [2D plan](webgpu-2d.md) adds a few pieces this plan can reuse: the shared device (`utils/gpuDevice.ts`, to pass to `new WebGPURenderer({ device })`), the WGSL hash for Entropy's tie-break, the palette helper and the `bench/` page. The rules themselves are not shared.
+- The 2D automata now run on WebGPU ([2D plan](webgpu-2d.md)), and this plan can reuse a few of their pieces: the shared device `getGpuDevice()` in `utils/gpuDevice.ts` (to pass to `new WebGPURenderer({ device })`; it also reports device loss to Sentry), `showWebGPURequired()` for the notice, `LOWBIAS32_WGSL` in `utils/wgsl/hash.ts` for Entropy's tie-break (through TSL's `wgslFn`), `paletteToFloat32()` in `utils/gpuPalette.ts`, and the `bench/` page. The rules themselves are not shared.
 
 ## Steps
 

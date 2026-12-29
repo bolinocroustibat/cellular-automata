@@ -37,13 +37,13 @@ Automaton2D
 │   └── QuadLifeAutomaton
 ├── LangtonAutomaton
 └── EntropyAutomaton
-Automaton2DWebGL
-├── CCA2DWebGL
-├── Conway2DWebGL
-├── Immigration2DWebGL
-├── QuadLife2DWebGL
-├── Entropy2DWebGL
-└── Langton2DWebGL
+Automaton2DWebGPU
+├── CCA2DWebGPU
+├── Conway2DWebGPU
+├── Immigration2DWebGPU
+├── QuadLife2DWebGPU
+├── Entropy2DWebGPU
+└── Langton2DWebGPU
 Automaton3D
 ├── CCA3D
 └── Entropy3D
@@ -53,22 +53,24 @@ Each base owns setup, state, and the animation loop. Subclasses implement:
 
 - 1D: `update(line)`
 - 2D canvas: `updateState()`
-- 2D WebGL: `getSimFragSource()` (fragment shader)
+- 2D WebGPU: `getComputeSource()` (WGSL that defines `fn rule(x: i32, y: i32) -> u32`; read neighbors with `cell(x, y)`), and `getParam()` for an optional parameter
 - 3D: `update()`
 
 Data flow:
 
 1. Init: `main.ts` → `Automaton.create()` → specific class
 2. Controls: Tweakpane → settings → `reset()` in `main.ts` → new automaton
-3. Tick: timer → update method → render
+3. Tick: timer → update method → render. 2D WebGPU uses `requestAnimationFrame` instead: each frame runs "steps per frame" steps and one draw in a single submit
 
-`reset()` replaces the canvas element. A canvas keeps a single context for its lifetime, so switching between 2D and WebGL needs a fresh element.
+2D WebGPU automata need `await init()` after the constructor. `Automaton.create()` does it. They share one device from `getGpuDevice()` in `utils/gpuDevice.ts`, which reports device loss and GPU errors to Sentry. Without WebGPU, `Automaton.create()` shows the "WebGPU required" notice from the same file. There is no WebGL fallback.
+
+`reset()` replaces the canvas element. A canvas keeps a single context for its lifetime, so switching between 2D, WebGL (3D) and WebGPU needs a fresh element.
 
 Rendering:
 
 - 1D: canvas, one pixel per cell, drawn line by line
 - 2D canvas: grid of squares. Conway, Immigration, Quad Life, and Langton have a resolution slider (default 2px); CCA and Entropy use one cell per pixel
-- 2D WebGL: shader simulation for CCA, Conway, Immigration, Quad Life, Entropy, and Langton. Conway, Immigration, Quad Life, and Langton have a cell size slider (1–4 px, default 2); CCA and Entropy use one cell per pixel
+- 2D WebGPU: compute shader simulation for CCA, Conway, Immigration, Quad Life, Entropy, and Langton. Conway, Immigration, Quad Life, and Langton have a cell size slider (1–4 px, default 2); CCA and Entropy use one cell per pixel. A "steps per frame" slider sets the speed live (1–64, 1–100,000 for Langton, whose steps are one loop on the GPU)
 - 3D: Three.js
 
 Colors are RGB from a palette (including movie palettes). The window resize handler calls `reset()`. Neighbor access wraps on every dimension.
@@ -77,27 +79,28 @@ State layout:
 
 - 1D: `Cell[]`
 - 2D: `Cell[][]` as `state[y][x]`
+- 2D WebGPU: two `array<u32>` storage buffers of color ids, `index = x + y * width`, row 0 on top, swapped each step (Langton uses one, in place)
 - 3D: flat `Uint8Array` of color ids, `index = x + y * N + z * N²`, drawn as one `InstancedMesh`
 
 ## Adding an algorithm
 
-1. Add a class under `1d/`, `2d/`, `2d-webgl/`, or `3d/`, extending the base for that folder. Immigration and Quad-Life extend `ConwayAutomaton`.
-2. Implement the method that base expects: `update(line)`, `updateState()`, `getSimFragSource()`, or `update()`.
+1. Add a class under `1d/`, `2d/`, `2d-webgpu/`, or `3d/`, extending the base for that folder. Immigration and Quad-Life extend `ConwayAutomaton`.
+2. Implement the method that base expects: `update(line)`, `updateState()`, `getComputeSource()`, or `update()`.
 3. Register the id in the `switch` in `core/Automaton.ts`.
-4. Add the same id to `VALID_ALGOS` in `utils/getAlgorithmFromRoute.ts`. Add it to the Tweakpane options in `ui/controls.ts` only when it is the version shown in the menu. Canvas twins of a WebGL algorithm stay registered for their URL, but they are not listed.
+4. Add the same id to `VALID_ALGOS` in `utils/getAlgorithmFromRoute.ts`. Add it to the Tweakpane options in `ui/controls.ts` only when it is the version shown in the menu. Canvas twins of a WebGPU algorithm stay registered for their URL, but they are not listed.
 5. Show algorithm-specific blades in `setBladesForAlgo` when it has its own parameters.
 
-Implement `clear()` so the interval and canvas or WebGL resources are released.
+Implement `clear()` so the interval and canvas or WebGL resources are released. 2D WebGPU automata also have `dispose()`, which `Automaton.cleanup()` calls to destroy their GPU buffers.
 
 ## Conventions
 
 - One algorithm per folder, implementation in `index.ts` (`1d/rule30/index.ts`)
-- Base files: lowercase (`automaton2d.ts`, `automaton2d-webgl.ts`), class names PascalCase
+- Base files: lowercase (`automaton2d.ts`, `automaton2d-webgpu.ts`), class names PascalCase
 - Utilities: camelCase (`pickColors.ts`)
 - Types: PascalCase (`Settings.ts`)
 - Strict types on parameters. Interfaces for settings. Abstract classes for bases.
 - Prefer `readonly`. Use type guards for runtime checks.
-- An unknown route falls back to `cca-2D-webgl`. Track production errors with Sentry.
+- An unknown route falls back to `cca-2D-webgpu`. Track production errors with Sentry.
 - Pre-compute palettes with `pickColors`.
 
 ```typescript
@@ -111,34 +114,36 @@ interface Settings {
 	cca3dCubeDimension?: number
 	entropyColorsCount?: number
 	resolution?: number
-	webglResolution?: number
+	webgpuResolution?: number
+	stepsPerFrame?: number
+	langtonStepsPerFrame?: number
 	palette?: string
 }
 ```
 
 ## Algorithms
 
-The Tweakpane selector writes `/${id}` into the URL. `getAlgorithmFromRoute()` reads the path and matches `VALID_ALGOS` without caring about case, so ids that contain a capital `D` still select the right algorithm. An unknown route falls back to `cca-2D-webgl`.
+The Tweakpane selector writes `/${id}` into the URL. `getAlgorithmFromRoute()` reads the path and matches `VALID_ALGOS` without caring about case, so ids that contain a capital `D` still select the right algorithm. The old `*-webgl` ids still work: they resolve to the matching `*-webgpu` id and the URL is rewritten. An unknown route falls back to `cca-2D-webgpu`.
 
-| Id                  | Class                | Notes                                              |
-| ------------------- | -------------------- | -------------------------------------------------- |
-| `cca-1D`            | CCA1D                | Color-cycling waves                                |
-| `rule30`            | Rule30               | Chaotic                                            |
-| `rule90`            | Rule90               | Sierpinski / fractal                               |
-| `rule110`           | Rule110              | Turing complete                                    |
-| `cca-2D`            | CCA2D                | Spirals and waves (canvas, not listed in the menu) |
-| `cca-2D-webgl`      | CCA2DWebGL           | Same rule, fragment shader (default)               |
-| `cca-3D`            | CCA3D                | Three.js                                           |
-| `conway`            | ConwayAutomaton      | Gliders and oscillators                            |
-| `conway-webgl`      | Conway2DWebGL        | Life on the GPU                                    |
-| `immigration`       | ImmigrationAutomaton | Life with 3 colors                                 |
-| `immigration-webgl` | Immigration2DWebGL   | Same rule, fragment shader                         |
-| `quadlife`          | QuadLifeAutomaton    | Life with 5 colors                                 |
-| `quadlife-webgl`    | QuadLife2DWebGL      | Same rule, fragment shader                         |
-| `langton`           | LangtonAutomaton     | Highways after chaos                               |
-| `langton-webgl`     | Langton2DWebGL       | Ant on the GPU                                     |
-| `entropy`           | EntropyAutomaton     | Color evolution                                    |
-| `entropy-webgl`     | Entropy2DWebGL       | Same rule, fragment shader                         |
-| `entropy-3D`        | Entropy3D            | Same rule on 26 neighbors, Three.js                |
+| Id                   | Class                | Notes                                              |
+| -------------------- | -------------------- | -------------------------------------------------- |
+| `cca-1D`             | CCA1D                | Color-cycling waves                                |
+| `rule30`             | Rule30               | Chaotic                                            |
+| `rule90`             | Rule90               | Sierpinski / fractal                               |
+| `rule110`            | Rule110              | Turing complete                                    |
+| `cca-2D`             | CCA2D                | Spirals and waves (canvas, not listed in the menu) |
+| `cca-2D-webgpu`      | CCA2DWebGPU          | Same rule, compute shader (default)                |
+| `cca-3D`             | CCA3D                | Three.js                                           |
+| `conway`             | ConwayAutomaton      | Gliders and oscillators                            |
+| `conway-webgpu`      | Conway2DWebGPU       | Life on the GPU                                    |
+| `immigration`        | ImmigrationAutomaton | Life with 3 colors                                 |
+| `immigration-webgpu` | Immigration2DWebGPU  | Same rule, compute shader                          |
+| `quadlife`           | QuadLifeAutomaton    | Life with 5 colors                                 |
+| `quadlife-webgpu`    | QuadLife2DWebGPU     | Same rule, compute shader                          |
+| `langton`            | LangtonAutomaton     | Highways after chaos                               |
+| `langton-webgpu`     | Langton2DWebGPU      | Ant on the GPU, no readback                        |
+| `entropy`            | EntropyAutomaton     | Color evolution                                    |
+| `entropy-webgpu`     | Entropy2DWebGPU      | Same rule, compute shader                          |
+| `entropy-3D`         | Entropy3D            | Same rule on 26 neighbors, Three.js                |
 
 1D rules are the fastest, then 2D Life variants. CCA-2D is slower. CCA-3D is the slowest because of 3D rendering.

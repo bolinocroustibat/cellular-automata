@@ -1,0 +1,7 @@
+export { Automaton2DWebGPU } from "./automaton2d-webgpu"
+export { CCA2DWebGPU } from "./cca"
+export { Conway2DWebGPU } from "./conway"
+export { Entropy2DWebGPU } from "./entropy"
+export { Immigration2DWebGPU } from "./immigration"
+export { Langton2DWebGPU } from "./langton"
+export { QuadLife2DWebGPU } from "./quadlife"

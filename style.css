@@ -98,3 +98,18 @@ body {
 	margin: 0px;
 	background-color: #111;
 }
+
+/* Shown by showWebGPURequired() (utils/gpuDevice.ts) when the browser has no WebGPU. */
+#webgpu-required {
+	position: fixed;
+	top: 50%;
+	left: 50%;
+	transform: translate(-50%, -50%);
+	max-width: 32em;
+	margin: 0;
+	padding: 1em 1.5em;
+	border-radius: 8px;
+	background-color: #222;
+	color: #eee;
+	text-align: center;
+}

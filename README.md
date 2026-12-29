@@ -18,7 +18,7 @@
   - In 2 dimensions
   - In 3 dimensions (26 neighbors)
 
-The 2D algorithms run on the GPU with WebGL fragment shaders. Canvas versions are still available by URL.
+The 2D algorithms run on the GPU with WebGPU compute shaders, so they need a browser with WebGPU. Canvas versions are still available by URL.
 
 ## Dependencies
 

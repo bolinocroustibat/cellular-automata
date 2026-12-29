@@ -10,22 +10,36 @@ import { ImmigrationAutomaton } from "../2d/immigration"
 import { LangtonAutomaton } from "../2d/langton"
 import { QuadLifeAutomaton } from "../2d/quadlife"
 import {
-	CCA2DWebGL,
-	Conway2DWebGL,
-	Entropy2DWebGL,
-	Immigration2DWebGL,
-	Langton2DWebGL,
-	QuadLife2DWebGL,
-} from "../2d-webgl"
+	type Automaton2DWebGPU,
+	CCA2DWebGPU,
+	Conway2DWebGPU,
+	Entropy2DWebGPU,
+	Immigration2DWebGPU,
+	Langton2DWebGPU,
+	QuadLife2DWebGPU,
+} from "../2d-webgpu"
 import { CCA3D } from "../3d/cca"
 import { Entropy3D } from "../3d/entropy"
 import type { Settings } from "../types/Settings"
 import { moviePalettes } from "../utils/fetchMoviePalettes"
+import { showWebGPURequired, WebGPUUnavailableError } from "../utils/gpuDevice"
+
+/** Finishes the async WebGPU setup, then applies the speed setting. */
+async function initGpu<T extends Automaton2DWebGPU>(
+	automaton: T,
+	stepsPerFrame: number,
+): Promise<T> {
+	await automaton.init()
+	automaton.setStepsPerFrame(stepsPerFrame)
+	return automaton
+}
 
 export abstract class Automaton {
-	renderInterval: NodeJS.Timeout
+	renderInterval?: NodeJS.Timeout
 	abstract clear(): void
 	abstract start(intervalMs: number, maxIterations?: number): void
+	/** Releases GPU resources, for automata that hold some. */
+	dispose?(): void
 
 	static async create(
 		canvasEl: HTMLCanvasElement,
@@ -35,7 +49,9 @@ export abstract class Automaton {
 	): Promise<Automaton> {
 		try {
 			const resolution: number = settings.resolution || 2
-			const webglResolution: number = settings.webglResolution || 2
+			const webgpuResolution: number = settings.webgpuResolution || 2
+			const stepsPerFrame: number = settings.stepsPerFrame ?? 1
+			const langtonStepsPerFrame: number = settings.langtonStepsPerFrame ?? 5
 			const paletteColors = settings.palette
 				? moviePalettes.get(settings.palette)?.colors
 				: undefined
@@ -65,14 +81,17 @@ export abstract class Automaton {
 						settings.cca2dColorsCount,
 						paletteColors,
 					)
-				case "cca-2D-webgl":
-					return new CCA2DWebGL(
-						canvasEl,
-						width,
-						height,
-						settings.cca2dThreshold ?? 2,
-						settings.cca2dColorsCount,
-						paletteColors,
+				case "cca-2D-webgpu":
+					return await initGpu(
+						new CCA2DWebGPU(
+							canvasEl,
+							width,
+							height,
+							settings.cca2dThreshold ?? 2,
+							settings.cca2dColorsCount,
+							paletteColors,
+						),
+						stepsPerFrame,
 					)
 				case "cca-3D":
 					return new CCA3D(
@@ -86,13 +105,16 @@ export abstract class Automaton {
 					)
 				case "conway":
 					return new ConwayAutomaton(canvasEl, width, height, resolution)
-				case "conway-webgl":
-					return new Conway2DWebGL(
-						canvasEl,
-						width,
-						height,
-						paletteColors,
-						webglResolution,
+				case "conway-webgpu":
+					return await initGpu(
+						new Conway2DWebGPU(
+							canvasEl,
+							width,
+							height,
+							paletteColors,
+							webgpuResolution,
+						),
+						stepsPerFrame,
 					)
 				case "immigration":
 					return new ImmigrationAutomaton(
@@ -103,13 +125,16 @@ export abstract class Automaton {
 						undefined,
 						paletteColors,
 					)
-				case "immigration-webgl":
-					return new Immigration2DWebGL(
-						canvasEl,
-						width,
-						height,
-						paletteColors,
-						webglResolution,
+				case "immigration-webgpu":
+					return await initGpu(
+						new Immigration2DWebGPU(
+							canvasEl,
+							width,
+							height,
+							paletteColors,
+							webgpuResolution,
+						),
+						stepsPerFrame,
 					)
 				case "quadlife":
 					return new QuadLifeAutomaton(
@@ -120,23 +145,29 @@ export abstract class Automaton {
 						undefined,
 						paletteColors,
 					)
-				case "quadlife-webgl":
-					return new QuadLife2DWebGL(
-						canvasEl,
-						width,
-						height,
-						paletteColors,
-						webglResolution,
+				case "quadlife-webgpu":
+					return await initGpu(
+						new QuadLife2DWebGPU(
+							canvasEl,
+							width,
+							height,
+							paletteColors,
+							webgpuResolution,
+						),
+						stepsPerFrame,
 					)
 				case "langton":
 					return new LangtonAutomaton(canvasEl, width, height, resolution)
-				case "langton-webgl":
-					return new Langton2DWebGL(
-						canvasEl,
-						width,
-						height,
-						paletteColors,
-						webglResolution,
+				case "langton-webgpu":
+					return await initGpu(
+						new Langton2DWebGPU(
+							canvasEl,
+							width,
+							height,
+							paletteColors,
+							webgpuResolution,
+						),
+						langtonStepsPerFrame,
 					)
 				case "entropy":
 					return new EntropyAutomaton(
@@ -146,13 +177,16 @@ export abstract class Automaton {
 						1,
 						settings.entropyColorsCount,
 					)
-				case "entropy-webgl":
-					return new Entropy2DWebGL(
-						canvasEl,
-						width,
-						height,
-						settings.entropyColorsCount,
-						paletteColors,
+				case "entropy-webgpu":
+					return await initGpu(
+						new Entropy2DWebGPU(
+							canvasEl,
+							width,
+							height,
+							settings.entropyColorsCount,
+							paletteColors,
+						),
+						stepsPerFrame,
 					)
 				case "entropy-3D":
 					return new Entropy3D(
@@ -167,14 +201,20 @@ export abstract class Automaton {
 					throw new Error(`Unknown algorithm: ${settings.algo}`)
 			}
 		} catch (error) {
-			Sentry.captureException(error)
+			if (error instanceof WebGPUUnavailableError) {
+				showWebGPURequired()
+				Sentry.captureMessage(error.message, "warning")
+			} else {
+				Sentry.captureException(error)
+			}
 			console.error("Failed to create automaton:", error)
 			throw error
 		}
 	}
 
-	static cleanup(automaton: Automaton): void {
+	static cleanup(automaton: Automaton | undefined): void {
 		if (!automaton) return
-		automaton.clear()
+		if (automaton.dispose) automaton.dispose()
+		else automaton.clear()
 	}
 }

@@ -20,16 +20,30 @@ import { getAlgorithmFromRoute } from "../utils/getAlgorithmFromRoute"
 
 const MOVIES_PALETTES_API = import.meta.env.VITE_MOVIES_PALETTES_API
 
+/** GPU automata expose a live speed setting. */
+function hasStepsPerFrame(
+	automaton: unknown,
+): automaton is { setStepsPerFrame(n: number): void } {
+	return (
+		typeof automaton === "object" &&
+		automaton !== null &&
+		"setStepsPerFrame" in automaton &&
+		typeof automaton.setStepsPerFrame === "function"
+	)
+}
+
 export class Controls {
 	private pane: Pane
-	private automaton: Automaton
+	private automaton: Automaton | undefined
 	private onReset: () => Promise<void>
 
 	// Core controls
 	private algoSelector: BladeApi
 	private paletteSelector: ListApi<string | null>
 	private resolutionBlade: BladeApi
-	private webglResolutionBlade: BladeApi
+	private webgpuResolutionBlade: BladeApi
+	private stepsPerFrameBlade: BladeApi
+	private langtonStepsPerFrameBlade: BladeApi
 	private clearBtn: ButtonApi
 	private resetBtn: ButtonApi
 	private startBtn: ButtonApi
@@ -55,7 +69,7 @@ export class Controls {
 	// Collection of all blades for visibility management
 	private blades: BladeController[]
 
-	constructor(automaton: Automaton, onReset: () => Promise<void>) {
+	constructor(automaton: Automaton | undefined, onReset: () => Promise<void>) {
 		this.automaton = automaton
 		this.onReset = onReset
 		this.setupPane()
@@ -85,12 +99,12 @@ export class Controls {
 					"1D Elementary Cellular Automaton Rule 30": "rule30",
 					"1D Sierpinski Triangle (Rule 90)": "rule90",
 					"1D Turing Complete Rule 110": "rule110",
-					"2D Cyclic Cellular Automaton": "cca-2D-webgl",
-					"2D Conway's Game of Life": "conway-webgl",
-					"2D Immigration game": "immigration-webgl",
-					"2D Quad-Life": "quadlife-webgl",
-					"2D Langton's ant": "langton-webgl",
-					"2D Entropy Automaton": "entropy-webgl",
+					"2D Cyclic Cellular Automaton": "cca-2D-webgpu",
+					"2D Conway's Game of Life": "conway-webgpu",
+					"2D Immigration game": "immigration-webgpu",
+					"2D Quad-Life": "quadlife-webgpu",
+					"2D Langton's ant": "langton-webgpu",
+					"2D Entropy Automaton": "entropy-webgpu",
 					"3D Cyclic Cellular Automaton": "cca-3D",
 					"3D Entropy Automaton": "entropy-3D",
 				},
@@ -155,10 +169,23 @@ export class Controls {
 			{ label: "Resolution", min: 1, max: 20, step: 1 },
 		)
 
-		this.webglResolutionBlade = this.pane.addBinding(
-			{ webglResolution: 2 },
-			"webglResolution",
+		this.webgpuResolutionBlade = this.pane.addBinding(
+			{ webgpuResolution: 2 },
+			"webgpuResolution",
 			{ label: "Resolution", min: 1, max: 4, step: 1 },
+		)
+
+		this.stepsPerFrameBlade = this.pane.addBinding(
+			{ stepsPerFrame: 1 },
+			"stepsPerFrame",
+			{ label: "Steps per frame", min: 1, max: 64, step: 1 },
+		)
+
+		// Langton's steps are one loop on the GPU, so a frame can hold many more of them.
+		this.langtonStepsPerFrameBlade = this.pane.addBinding(
+			{ langtonStepsPerFrame: 5 },
+			"langtonStepsPerFrame",
+			{ label: "Steps per frame", min: 1, max: 100_000, step: 1 },
 		)
 
 		this.conwayPatterns = this.pane.addFolder({
@@ -171,9 +198,9 @@ export class Controls {
 		this.clearBtn = this.pane.addButton({ title: "Clear" })
 		this.resetBtn = this.pane.addButton({ title: "Reset" })
 		this.startBtn = this.pane.addButton({
-			// After the resolution sliders and the Conway pattern folder.
+			// After the resolution and speed sliders and the Conway pattern folder.
 			// Hidden blades still occupy a slot, so other algorithms keep Start above Clear.
-			index: 12,
+			index: 14,
 			title: "Start",
 		})
 
@@ -196,7 +223,9 @@ export class Controls {
 			this.conwayPatterns,
 			this.entropyColorsCountBlade,
 			this.resolutionBlade,
-			this.webglResolutionBlade,
+			this.webgpuResolutionBlade,
+			this.stepsPerFrameBlade,
+			this.langtonStepsPerFrameBlade,
 			this.clearBtn,
 		]
 	}
@@ -252,9 +281,17 @@ export class Controls {
 			void this.onReset()
 		})
 
-		this.webglResolutionBlade.on("change", () => {
+		this.webgpuResolutionBlade.on("change", () => {
 			void this.onReset()
 		})
+
+		// Speed changes apply live, without a reset.
+		const setStepsPerFrame = (event: { value: number }): void => {
+			if (hasStepsPerFrame(this.automaton))
+				this.automaton.setStepsPerFrame(event.value)
+		}
+		this.stepsPerFrameBlade.on("change", setStepsPerFrame)
+		this.langtonStepsPerFrameBlade.on("change", setStepsPerFrame)
 
 		// Algorithm selector change handler
 		this.algoSelector.on("change", (event: { value: string }) => {
@@ -299,7 +336,7 @@ export class Controls {
 					this.automaton.start(10)
 					break
 				case "cca-2D":
-				case "cca-2D-webgl":
+				case "cca-2D-webgpu":
 					this.automaton.start(25, 2500)
 					break
 				case "cca-3D":
@@ -307,19 +344,19 @@ export class Controls {
 					this.automaton.start(12)
 					break
 				case "conway":
-				case "conway-webgl":
+				case "conway-webgpu":
 				case "immigration":
-				case "immigration-webgl":
+				case "immigration-webgpu":
 				case "quadlife":
-				case "quadlife-webgl":
+				case "quadlife-webgpu":
 					this.automaton.start(25, 12000)
 					break
 				case "langton":
-				case "langton-webgl":
+				case "langton-webgpu":
 					this.automaton.start(3, 12000)
 					break
 				case "entropy":
-				case "entropy-webgl":
+				case "entropy-webgpu":
 					this.automaton.start(25, 2500)
 					break
 			}
@@ -343,11 +380,11 @@ export class Controls {
 			case "cca-2D":
 				this.setCca2dBlades()
 				break
-			case "cca-2D-webgl":
-				this.setCca2dWebglBlades()
+			case "cca-2D-webgpu":
+				this.setCca2dWebgpuBlades()
 				break
-			case "conway-webgl":
-				this.setConwayWebglBlades()
+			case "conway-webgpu":
+				this.setConwayWebgpuBlades()
 				break
 			case "cca-3D":
 				this.setCca3dBlades()
@@ -358,26 +395,26 @@ export class Controls {
 			case "immigration":
 				this.setImmigrationBlades()
 				break
-			case "immigration-webgl":
-				this.setImmigrationWebglBlades()
+			case "immigration-webgpu":
+				this.setImmigrationWebgpuBlades()
 				break
 			case "quadlife":
 				this.setQuadLifeBlades()
 				break
-			case "quadlife-webgl":
-				this.setQuadLifeWebglBlades()
+			case "quadlife-webgpu":
+				this.setQuadLifeWebgpuBlades()
 				break
 			case "langton":
 				this.setLangtonBlades()
 				break
-			case "langton-webgl":
-				this.setLangtonWebglBlades()
+			case "langton-webgpu":
+				this.setLangtonWebgpuBlades()
 				break
 			case "entropy":
 				this.setEntropyBlades()
 				break
-			case "entropy-webgl":
-				this.setEntropyWebglBlades()
+			case "entropy-webgpu":
+				this.setEntropyWebgpuBlades()
 				break
 			case "entropy-3D":
 				this.setEntropy3dBlades()
@@ -400,9 +437,10 @@ export class Controls {
 		this.paletteSelector.hidden = false
 	}
 
-	/** Same blades as CCA2D. */
-	private setCca2dWebglBlades(): void {
+	/** Same blades as CCA2D, plus steps per frame. */
+	private setCca2dWebgpuBlades(): void {
 		for (const blade of this.blades) blade.hidden = true
+		this.stepsPerFrameBlade.hidden = false
 		this.cca2dColorsCountBlade.hidden = false
 		this.cca2dThresholdBlade.hidden = false
 		this.paletteSelector.hidden = false
@@ -423,10 +461,11 @@ export class Controls {
 		this.clearBtn.hidden = false
 	}
 
-	/** Conway WebGL: cell size 1–4, same pattern presets as the canvas version. */
-	private setConwayWebglBlades(): void {
+	/** Conway WebGPU: cell size 1–4, steps per frame, same pattern presets as the canvas version. */
+	private setConwayWebgpuBlades(): void {
 		for (const blade of this.blades) blade.hidden = true
-		this.webglResolutionBlade.hidden = false
+		this.stepsPerFrameBlade.hidden = false
+		this.webgpuResolutionBlade.hidden = false
 		this.paletteSelector.hidden = false
 		this.conwayPatterns.hidden = false
 		this.clearBtn.hidden = false
@@ -438,10 +477,11 @@ export class Controls {
 		this.paletteSelector.hidden = false
 	}
 
-	/** Immigration WebGL: palette and cell size (3 fixed colors). */
-	private setImmigrationWebglBlades(): void {
+	/** Immigration WebGPU: palette, cell size and steps per frame (3 fixed colors). */
+	private setImmigrationWebgpuBlades(): void {
 		for (const blade of this.blades) blade.hidden = true
-		this.webglResolutionBlade.hidden = false
+		this.stepsPerFrameBlade.hidden = false
+		this.webgpuResolutionBlade.hidden = false
 		this.paletteSelector.hidden = false
 	}
 
@@ -451,10 +491,11 @@ export class Controls {
 		this.paletteSelector.hidden = false
 	}
 
-	/** QuadLife WebGL: palette and cell size (5 fixed colors). */
-	private setQuadLifeWebglBlades(): void {
+	/** QuadLife WebGPU: palette, cell size and steps per frame (5 fixed colors). */
+	private setQuadLifeWebgpuBlades(): void {
 		for (const blade of this.blades) blade.hidden = true
-		this.webglResolutionBlade.hidden = false
+		this.stepsPerFrameBlade.hidden = false
+		this.webgpuResolutionBlade.hidden = false
 		this.paletteSelector.hidden = false
 	}
 
@@ -463,10 +504,11 @@ export class Controls {
 		this.resolutionBlade.hidden = false
 	}
 
-	/** Langton WebGL: cell size 1–4, palette for 2 colors. */
-	private setLangtonWebglBlades(): void {
+	/** Langton WebGPU: cell size 1–4, palette for 2 colors, steps per frame up to 100,000. */
+	private setLangtonWebgpuBlades(): void {
 		for (const blade of this.blades) blade.hidden = true
-		this.webglResolutionBlade.hidden = false
+		this.langtonStepsPerFrameBlade.hidden = false
+		this.webgpuResolutionBlade.hidden = false
 		this.paletteSelector.hidden = false
 		this.clearBtn.hidden = false
 	}
@@ -476,9 +518,10 @@ export class Controls {
 		this.entropyColorsCountBlade.hidden = false
 	}
 
-	/** Entropy WebGL: color count and palette. Cell size stays 1 px. */
-	private setEntropyWebglBlades(): void {
+	/** Entropy WebGPU: color count, palette and steps per frame. Cell size stays 1 px. */
+	private setEntropyWebgpuBlades(): void {
 		for (const blade of this.blades) blade.hidden = true
+		this.stepsPerFrameBlade.hidden = false
 		this.entropyColorsCountBlade.hidden = false
 		this.paletteSelector.hidden = false
 	}
@@ -526,7 +569,7 @@ export class Controls {
 		return settings as Settings
 	}
 
-	setAutomaton(automaton: Automaton): void {
+	setAutomaton(automaton: Automaton | undefined): void {
 		this.automaton = automaton
 	}
 }
