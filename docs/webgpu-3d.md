@@ -29,7 +29,7 @@ Use Three.js `WebGPURenderer` with TSL compute shaders, not raw WebGPU:
 
 - Keep the scene, `InstancedMesh`, OrbitControls and rotation.
 - Import from `three/webgpu`. Write the rules in TSL, which compiles to WGSL.
-- `WebGPURenderer` falls back to WebGL 2 when WebGPU is missing. Check whether TSL compute runs well on that fallback. If not, keep the current CPU simulations as the fallback.
+- 100 % WebGPU, no WebGL fallback. `WebGPURenderer` falls back to WebGL 2 on its own when WebGPU is missing, so this has to be blocked. Check WebGPU support with the shared `getGpuDevice()` before creating the renderer, show the "WebGPU required" message when it is missing, and do not create the renderer.
 - The [2D plan](webgpu-2d.md) adds a few pieces this plan can reuse: the shared device (`utils/gpuDevice.ts`, to pass to `new WebGPURenderer({ device })`), the WGSL hash for Entropy's tie-break, the palette helper and the `bench/` page. The rules themselves are not shared.
 
 ## Steps
@@ -42,7 +42,7 @@ FPS and ms per step at 30³, 60³ and 100³ for CCA 3D, Entropy 3D and Conway 3D
 
 - Replace `THREE.WebGLRenderer` with `WebGPURenderer` from `three/webgpu`, keeping CPU simulation.
 - `WebGPURenderer` needs `await renderer.init()`. `Automaton.create()` is already async, but the `Automaton3D` constructor is not: add an `init()` the factory awaits.
-- Check visual parity (colors, opacity, transparency) and the WebGL 2 fallback.
+- Check visual parity (colors, opacity, transparency). Check that the renderer really uses the WebGPU backend (`renderer.backend.isWebGPUBackend`) and never falls back to WebGL 2.
 - `clear()` must dispose the renderer, geometry and material.
 - Report device loss to Sentry.
 
@@ -52,7 +52,7 @@ FPS and ms per step at 30³, 60³ and 100³ for CCA 3D, Entropy 3D and Conway 3D
 - One compute shader per rule: CCA 3D, Entropy 3D, Conway 3D. Neighbors wrap on every axis.
 - Entropy's random tie-break needs a hash-based RNG in the shader (seeded by cell index and step).
 - The material reads each instance's color from the state buffer.
-- Validate each shader against the CPU version on small cubes, one algorithm at a time, starting with CCA 3D.
+- Validate each shader against the CPU version on small cubes, one algorithm at a time, starting with CCA 3D. Once a rule is validated, delete its CPU simulation: it is not kept as a fallback.
 
 ### 3. Hide dead cells on the GPU (Conway)
 
@@ -65,4 +65,4 @@ Increase the cube size range and update rate based on the step 0 and step 2 meas
 
 ## Testing
 
-Chrome, Safari and Firefox, with and without WebGPU.
+Chrome, Safari and Firefox with WebGPU on. Without WebGPU, the "WebGPU required" message appears, nothing crashes, and nothing renders through WebGL.
