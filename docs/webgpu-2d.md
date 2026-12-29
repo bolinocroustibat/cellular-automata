@@ -1,6 +1,6 @@
 # Plan: WebGPU for the 2D automata
 
-Status: done. Measurements to fill in [webgpu-2d-bench.md](webgpu-2d-bench.md).
+Status: done. Results in [webgpu-2d-bench.md](webgpu-2d-bench.md).
 
 ## Why
 
@@ -72,27 +72,6 @@ The [3D plan](webgpu-3d.md), not started yet, uses Three.js `WebGPURenderer` and
 - **The `bench/` page**: extends to the 3D automata (fps and ms per step by cube size, as step 0 of the 3D plan asks).
 
 Not shared: the rules. The neighborhoods differ (8 vs 26), so does the state layout (2D vs flattened 3D), and so does the language (WGSL vs TSL).
-
-## Implementation notes
-
-Where the code differs from the steps above, and why:
-
-- **Grid size as `override` constants, not a uniform buffer.** `width`, `height`, `colorsCount`, `param` and `cellSize` are WGSL `override` constants set when each pipeline is created (`gridConstants()`). The compiler then treats them as constants: about 30 % faster than reading a uniform, and one buffer fewer. Rules read `colorsCount` and `param` directly.
-- **Wrap without modulo, 32×8 workgroups.** `cell()` wraps with two `select` instead of `%`: two integer modulos per axis and neighbor were the main cost, 2.5× slower. Workgroups of 32×8 cells read rows faster than 8×8.
-- **No workgroup tiling.** We tried it: it was slower than direct reads, because the cost is not memory bandwidth.
-- **`maxIterations` counts frames, not steps.** Counting steps would end a fast Langton run after a fraction of a second.
-- **WebGL `finish()` waits on a fence.** `gl.finish()` plus a 1 px readback of the screen did not wait for the offscreen simulation draws, and overstated WebGL throughput about 2×.
-- **Rule parity** was checked outside the repo: headless Chrome, a 61×47 grid, 100 steps (11,000 for Langton), GPU output read back and compared cell by cell with a JS port of each rule, Entropy's hash included. All six matched exactly.
-
-First numbers, headless Chrome on an Apple M5 Pro, 1920×1080, best of 3 runs with a fence on both sides. They are not the reference measurements (the GPU runs differently headless), but they show the direction:
-
-| Steps/s              | WebGL2 | WebGPU    |
-| -------------------- | ------ | --------- |
-| CCA                  | 13,500 | 15,700    |
-| Conway               | 14,300 | 16,200    |
-| Entropy              | 2,000  | 2,400     |
-| Langton              | 2,900  | 2,200,000 |
-| Conway click latency | 26 ms  | 0.4 ms    |
 
 ## Expected benefits
 
