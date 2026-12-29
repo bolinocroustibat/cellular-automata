@@ -341,7 +341,7 @@ export class Controls {
 					break
 				case "cca-3D":
 				case "entropy-3D":
-					this.automaton.start(12)
+					this.automaton.start(20)
 					break
 				case "conway":
 				case "conway-webgpu":

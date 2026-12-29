@@ -85,7 +85,7 @@ What each column measures:
 
 - **ms/step**: median time of one simulation step (10 steps). On WebGL2 it is the CPU simulation, including the copy of the changed colors into the instance buffer. On WebGPU it runs until `finish()` resolves, since the step is a compute shader.
 - **ms/draw**: median time of one frame, from `render()` until the GPU is done (30 frames, each after a step, so it includes the color upload).
-- **fps at 12 updates/s**: animation frames per second over 3 s while the automaton runs at the app's rate (`ui/controls.ts`).
+- **fps at 12 updates/s**: animation frames per second over 3 s while the automaton runs at the app's rate (`ui/controls.ts`). The tables below were measured at 12 updates/s; the app now runs at 20, and the page measures that rate and adds 128³.
 
 Machine: Apple M5 Pro (macOS), 120 Hz display · Browser: Chrome 156 · GPU: Apple M5 Pro (WebGL2 through ANGLE Metal, WebGPU on metal-3) · 2026-12-29
 

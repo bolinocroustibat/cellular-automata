@@ -16,13 +16,13 @@ async function gpuInfo(): Promise<string> {
 // End of the backend-specific part.
 
 const ALGOS = ["cca-3D", "entropy-3D"] as const
-const SIZES = [30, 60, 100] as const
+const SIZES = [30, 60, 100, 128] as const
 const WIDTH = 1920
 const HEIGHT = 1080
 const STEPS = 10
 const DRAWS = 30
 /** Updates per second used by the app (ui/controls.ts). */
-const APP_UPDATES_PER_SECOND = 12
+const APP_UPDATES_PER_SECOND = 20
 const FPS_SECONDS = 3
 
 interface Benchable {

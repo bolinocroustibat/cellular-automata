@@ -8,6 +8,7 @@ import {
 	select,
 	storage,
 	uint,
+	uniform,
 	vertexStage,
 } from "three/tsl"
 import * as THREE from "three/webgpu"
@@ -23,8 +24,9 @@ type StorageNode = ReturnType<typeof instancedArray>
 
 /**
  * Base for the 3D automata, on WebGPU only. The state lives in a GPU storage buffer of color ids,
- * `index = x + y * N + z * N²`; a compute shader writes each next generation, and the instanced
- * cubes read their color from it. Nothing goes back to the CPU.
+ * `index = x + y * N + z * N²`, with room for two generations: a compute shader reads the
+ * current half and writes the next one into the other half, and the instanced cubes read their
+ * color from the current half. Nothing goes back to the CPU.
  */
 export abstract class Automaton3D {
 	protected canvasEl: HTMLCanvasElement
@@ -35,11 +37,13 @@ export abstract class Automaton3D {
 	protected cellSize: number
 	protected cellFilling: number
 	protected colors: Cell[]
-	/** Color id per cell, read by the cubes. */
+	/** Color id per cell for two generations: the current one starts at `offset`. */
 	protected state!: StorageNode
-	/** Next state, written by the rule then copied into state. */
-	protected nextState!: StorageNode
-	private stepNodes!: THREE.ComputeNode[]
+	/** Start of the current generation in state: 0 or N³. Swapped after each step. */
+	protected readonly offset = uniform(0, "uint")
+	/** Start of the next generation in state: N³ or 0. */
+	private readonly nextOffset = uniform(0, "uint")
+	private stepNode!: THREE.ComputeNode
 	private initialRotationSpeed: number
 	private rotationDirectionX: number
 	private rotationDirectionY: number
@@ -111,7 +115,7 @@ export abstract class Automaton3D {
 		})
 
 		this.setInitialState()
-		this.stepNodes = this.createStepNodes()
+		this.stepNode = this.createStepNode()
 		this.renderer.render(this.scene, this.camera)
 		this.setRandomRotationDirections()
 		this.animate()
@@ -178,10 +182,14 @@ export abstract class Automaton3D {
 		}, intervalMs)
 	}
 
-	/** One generation on the GPU: the rule writes nextState, then nextState is copied into state. */
+	/** One generation on the GPU: the rule writes the next half, which becomes the current one. */
 	step(): void {
 		this.beforeStep()
-		this.renderer.compute(this.stepNodes)
+		this.renderer.compute(this.stepNode)
+		;[this.offset.value, this.nextOffset.value] = [
+			this.nextOffset.value,
+			this.offset.value,
+		]
 	}
 
 	/** Bench API: draws one frame. */
@@ -203,13 +211,14 @@ export abstract class Automaton3D {
 	/** Runs before each step, e.g. to change a per-step uniform. */
 	protected beforeStep(): void {}
 
-	private createStepNodes(): THREE.ComputeNode[] {
+	private createStepNode(): THREE.ComputeNode {
 		const n = this.cubeDimension
 		const count = n * n * n
 		const state = this.state
-		const nextState = this.nextState
+		const current = (index: UintNode): UintNode =>
+			state.element(this.offset.add(index))
 
-		const stepNode = Fn(() => {
+		return Fn(() => {
 			const i = instanceIndex
 			const x = i.mod(uint(n)).toVar()
 			const y = i.div(uint(n)).mod(uint(n)).toVar()
@@ -228,27 +237,22 @@ export abstract class Automaton3D {
 				for (let dy = 0; dy < 3; dy++) {
 					for (let dx = 0; dx < 3; dx++) {
 						if (dz === 1 && dy === 1 && dx === 1) continue
-						neighbors.push(
-							state.element(xs[dx].add(ys[dy]).add(zs[dz])).toVar(),
-						)
+						neighbors.push(current(xs[dx].add(ys[dy]).add(zs[dz])).toVar())
 					}
 				}
 			}
-			nextState.element(i).assign(this.rule(state.element(i), neighbors))
+			state
+				.element(this.nextOffset.add(i))
+				.assign(this.rule(current(i), neighbors))
 		})().compute(count)
-
-		const copyNode = Fn(() => {
-			state.element(instanceIndex).assign(nextState.element(instanceIndex))
-		})().compute(count)
-
-		return [stepNode, copyNode]
 	}
 
 	protected setInitialState = (): void => {
 		const n = this.cubeDimension
 		const count = n * n * n
-		this.state = instancedArray(count, "uint")
-		this.nextState = instancedArray(count, "uint")
+		this.state = instancedArray(count * 2, "uint")
+		this.offset.value = 0
+		this.nextOffset.value = count
 		const ids = this.state.value.array as Uint32Array
 
 		const size = this.cellSize * this.cellFilling
@@ -268,7 +272,7 @@ export abstract class Automaton3D {
 		const palette = instancedArray(paletteRgba, "vec4").toReadOnly()
 		// A vertex shader can only read storage buffers: use a read-only view of the state.
 		const ids3d = storage(this.state.value, "uint").toReadOnly()
-		const id = ids3d.element(instanceIndex)
+		const id = ids3d.element(this.offset.add(instanceIndex))
 		material.colorNode = vertexStage(palette.element(id).xyz)
 		// Color id 0 is empty: its cube shrinks to a point, so it is neither seen nor drawn.
 		material.positionNode = positionLocal.mul(
