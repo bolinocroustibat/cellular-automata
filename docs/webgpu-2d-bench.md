@@ -5,7 +5,15 @@ How to run: `bun run dev`, open `/bench.html`, click Run. The page shows a table
 - WebGL2 baseline: check out the commit `bench: measure the WebGL 2D automata`, the last one before the WebGPU conversion.
 - WebGPU: any later commit.
 
-Fixed conditions: 1920×1080, 1 px cells, same machine, stable Chrome, tab in the foreground, on mains power, median of 3 runs. See [webgpu-2d.md](webgpu-2d.md), "Measuring", for what each column means.
+Fixed conditions: 1920×1080, 1 px cells, same machine, stable Chrome, tab in the foreground, on mains power, median of 3 runs.
+
+What each column measures:
+
+- **Throughput**: 10 warm-up frames, then `stepMany(1000)` and `await finish()`. Langton runs batches for 5 s instead. `finish()` waits on `device.queue.onSubmittedWorkDone()` on WebGPU, and on a fence (`fenceSync` + `clientWaitSync`) on WebGL2.
+- **Max steps per frame at 60 fps**: N doubles while the median frame time (between two animation frames) stays ≤ 16.7 ms over 120 frames.
+- **CPU per frame**: `performance.now()` around one frame's JS (encoding and submit, or GL calls), median and p95.
+- **Conway click latency**: 100 simulated clicks, time until `finish()` after the draw.
+- **Leaks**: 30 resets in a row. The page counts lost contexts; read GPU memory in the Chrome task manager ("GPU memory" column).
 
 Machine: Apple M5 Pro (macOS) · Browser: Chrome 156 · GPU: Apple M5 Pro (WebGL2 through ANGLE Metal, WebGPU on metal-3) · 2026-12-29
 
