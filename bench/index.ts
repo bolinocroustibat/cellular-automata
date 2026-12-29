@@ -1,6 +1,6 @@
 // Bench for the 2D GPU automata. Served by `bun run dev` at /bench.html.
 // Measures throughput, steps per frame at 60 fps, CPU time per frame, Langton speed,
-// Conway click latency and context leaks. See docs/webgpu-2d-bench.md.
+// Conway click latency and context leaks. See docs/webgpu-bench.md.
 import { Automaton } from "../core/Automaton"
 import type { Settings } from "../types/Settings"
 import { getGpuDevice } from "../utils/gpuDevice"

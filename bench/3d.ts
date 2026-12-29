@@ -1,6 +1,6 @@
 // Bench for the 3D automata. Served by `bun run dev` at /bench-3d.html.
 // Per cube size: time per step, GPU time per frame, and fps at the app's update rate.
-// See docs/webgpu-3d-bench.md.
+// See docs/webgpu-bench.md.
 import { Automaton } from "../core/Automaton"
 import type { Settings } from "../types/Settings"
 
