@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>2D automata bench</title>
+    <style>
+      body { font-family: system-ui, sans-serif; background: #111; color: #eee; margin: 1rem; }
+      #bench-canvas-slot canvas { width: 480px; height: 270px; display: block; margin: 1rem 0; }
+      table { border-collapse: collapse; margin: 1rem 0; }
+      th, td { border: 1px solid #444; padding: 0.25rem 0.5rem; text-align: right; }
+      th:first-child, td:first-child { text-align: left; }
+      pre { background: #222; padding: 0.5rem; white-space: pre-wrap; }
+    </style>
+  </head>
+  <body>
+    <h1>2D automata bench</h1>
+    <p>
+      Keep this tab in the foreground, on mains power. Runs 3 times by default
+      (<code>?runs=1</code> to change) and keeps the median.
+    </p>
+    <button id="run" type="button">Run</button>
+    <p id="status"></p>
+    <div id="bench-canvas-slot"><canvas></canvas></div>
+    <div id="results"></div>
+    <script type="module" src="/bench/index.ts"></script>
+  </body>
+</html>

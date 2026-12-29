@@ -128,6 +128,15 @@ function stateIdsToRgbaUpload(
 	return rgba
 }
 
+/** Yields without the 4 ms clamp of nested setTimeout calls. */
+function yieldToEventLoop(): Promise<void> {
+	return new Promise((resolve) => {
+		const channel = new MessageChannel()
+		channel.port1.onmessage = () => resolve()
+		channel.port2.postMessage(null)
+	})
+}
+
 /** Cell size in screen pixels. WebGL resolution stays in 1–4. */
 function clampCellSize(resolution: number): number {
 	const rounded = Math.round(resolution)
@@ -338,6 +347,31 @@ export abstract class Automaton2DWebGL {
 		this.gl.enableVertexAttribArray(posLoc)
 		this.gl.vertexAttribPointer(posLoc, 2, this.gl.FLOAT, false, 0, 0)
 		this.gl.drawArrays(this.gl.TRIANGLES, 0, 6)
+	}
+
+	/** Bench API: run n simulation steps without drawing. */
+	stepMany(n: number): void {
+		for (let i = 0; i < n; i++) this.performSimStep()
+	}
+
+	/** Bench API: draw the current state. */
+	draw(): void {
+		this.drawDisplay()
+	}
+
+	/**
+	 * Bench API: resolve once the GPU has finished all submitted work. Waits on a fence:
+	 * gl.finish() and a readback of the screen do not reliably wait for offscreen draws.
+	 */
+	async finish(): Promise<void> {
+		const gl = this.gl
+		const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)
+		if (!sync) return
+		gl.flush()
+		while (gl.clientWaitSync(sync, 0, 0) === gl.TIMEOUT_EXPIRED) {
+			await yieldToEventLoop()
+		}
+		gl.deleteSync(sync)
 	}
 
 	private fillRandomAndDraw(): void {
