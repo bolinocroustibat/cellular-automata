@@ -1,6 +1,6 @@
 # Plan: WebGPU for the 3D automata
 
-Status: steps 0–2 done for CCA 3D and Entropy 3D. Step 3 waits for Conway 3D (branch `conway3D`) to reach `main`. Step 4 waits for the WebGPU measurements in [webgpu-3d-bench.md](webgpu-3d-bench.md).
+Status: steps 0–2 done for CCA 3D and Entropy 3D. Step 3 waits for Conway 3D (branch `conway3D`) to reach `main`. Step 4 is done: the cube size goes up to 128 (from 100), and the update rate stays at 12 per second. Measurements in [webgpu-3d-bench.md](webgpu-3d-bench.md).
 
 Implementation notes:
 
@@ -10,6 +10,7 @@ Implementation notes:
 - The palette is converted with `THREE.Color` into the working color space, as before, so `paletteToFloat32()` (raw sRGB) is not used.
 - `WebGPURenderer` gets `alpha: false` to keep the black background of `WebGLRenderer`.
 - Opening `/cca-3D` or `/entropy-3D` directly passed no color count, so the cube had no colors and showed nothing. The factory now defaults to the controls' values (5 colors, threshold 4).
+- At 128³ (headless), a draw takes 20–22 ms and a step 23–25 ms, so about 45 fps. 150³ would have cost about 3.4× the 100³ draw.
 - Parity was checked outside the repo: 0 different cells over 20 steps against JS replicas of the CPU rules (CCA with thresholds 4 and 7, Entropy with 4 and 10 colors, hash replicated).
 
 ## Why
