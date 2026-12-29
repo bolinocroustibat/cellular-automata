@@ -13,37 +13,39 @@ What each column measures:
 - **ms/draw**: median time of one frame, from `render()` until the GPU is done (30 frames, each after a step, so it includes the color upload).
 - **fps at 12 updates/s**: animation frames per second over 3 s while the automaton runs at the app's rate (`ui/controls.ts`).
 
-Machine: _to fill_ · Browser: _to fill_ · GPU: _to fill_
+Machine: Apple M5 Pro (macOS), 120 Hz display · Browser: Chrome 156 · GPU: Apple M5 Pro (WebGL2 through ANGLE Metal) · 2026-12-29
 
 ## ms per step
 
 | Algorithm  | Cube | WebGL2 | WebGPU | Ratio |
 | ---------- | ---- | ------ | ------ | ----- |
-| CCA 3D     | 30³  |        |        |       |
-| CCA 3D     | 60³  |        |        |       |
-| CCA 3D     | 100³ |        |        |       |
-| Entropy 3D | 30³  |        |        |       |
-| Entropy 3D | 60³  |        |        |       |
-| Entropy 3D | 100³ |        |        |       |
+| CCA 3D     | 30³  | 2.8    |        |       |
+| CCA 3D     | 60³  | 15.0   |        |       |
+| CCA 3D     | 100³ | 68.5   |        |       |
+| Entropy 3D | 30³  | 2.6    |        |       |
+| Entropy 3D | 60³  | 11.4   |        |       |
+| Entropy 3D | 100³ | 53.3   |        |       |
 
 ## ms per draw
 
 | Algorithm  | Cube | WebGL2 | WebGPU | Ratio |
 | ---------- | ---- | ------ | ------ | ----- |
-| CCA 3D     | 30³  |        |        |       |
-| CCA 3D     | 60³  |        |        |       |
-| CCA 3D     | 100³ |        |        |       |
-| Entropy 3D | 30³  |        |        |       |
-| Entropy 3D | 60³  |        |        |       |
-| Entropy 3D | 100³ |        |        |       |
+| CCA 3D     | 30³  | 4.8    |        |       |
+| CCA 3D     | 60³  | 4.5    |        |       |
+| CCA 3D     | 100³ | 23.4   |        |       |
+| Entropy 3D | 30³  | 5.0    |        |       |
+| Entropy 3D | 60³  | 4.3    |        |       |
+| Entropy 3D | 100³ | 22.4   |        |       |
 
 ## fps at 12 updates/s
 
 | Algorithm  | Cube | WebGL2 | WebGPU |
 | ---------- | ---- | ------ | ------ |
-| CCA 3D     | 30³  |        |        |
-| CCA 3D     | 60³  |        |        |
-| CCA 3D     | 100³ |        |        |
-| Entropy 3D | 30³  |        |        |
-| Entropy 3D | 60³  |        |        |
-| Entropy 3D | 100³ |        |        |
+| CCA 3D     | 30³  | 120    |        |
+| CCA 3D     | 60³  | 114    |        |
+| CCA 3D     | 100³ | 62     |        |
+| Entropy 3D | 30³  | 120    |        |
+| Entropy 3D | 60³  | 117    |        |
+| Entropy 3D | 100³ | 75     |        |
+
+At 100³ the CPU step (53–69 ms) costs 2–3× the draw (22–23 ms), and it is what drops the frame rate. The simulation is the bottleneck, so step 1 goes ahead. The draw alone already exceeds a 60 fps frame at 100³: it will be the next limit.
