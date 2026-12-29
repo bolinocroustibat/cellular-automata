@@ -36,6 +36,8 @@ Use Three.js `WebGPURenderer` with TSL compute shaders, not raw WebGPU:
 
 ### 0. Measure in the browser (< 1 h)
 
+The page is `/bench-3d.html`; results go in [webgpu-3d-bench.md](webgpu-3d-bench.md).
+
 FPS and ms per step at 30³, 60³ and 100³ for CCA 3D, Entropy 3D and Conway 3D. This decides whether the bottleneck is simulation (WebGPU helps) or drawing (it does not). Stop here if drawing dominates.
 
 ### 1. Switch the renderer (~½ day)

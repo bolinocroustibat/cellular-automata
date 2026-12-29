@@ -163,6 +163,23 @@ export abstract class Automaton3D {
 		}, intervalMs)
 	}
 
+	/** Bench API: one simulation step. */
+	step(): void {
+		this.update()
+	}
+
+	/** Bench API: draws one frame. */
+	draw(): void {
+		this.renderer.render(this.scene, this.camera)
+	}
+
+	/** Bench API: resolves once the GPU has finished the submitted work. */
+	async finish(): Promise<void> {
+		// Reading a pixel of the default framebuffer waits for every draw before it.
+		const gl = this.renderer.getContext()
+		gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4))
+	}
+
 	/** Write the next generation into bufferState, then call commitState(). */
 	protected abstract update(): void
 
