@@ -1,8 +1,10 @@
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls"
 import {
 	Fn,
+	float,
 	instancedArray,
 	instanceIndex,
+	positionLocal,
 	select,
 	storage,
 	uint,
@@ -266,8 +268,11 @@ export abstract class Automaton3D {
 		const palette = instancedArray(paletteRgba, "vec4").toReadOnly()
 		// A vertex shader can only read storage buffers: use a read-only view of the state.
 		const ids3d = storage(this.state.value, "uint").toReadOnly()
-		material.colorNode = vertexStage(
-			palette.element(ids3d.element(instanceIndex)).xyz,
+		const id = ids3d.element(instanceIndex)
+		material.colorNode = vertexStage(palette.element(id).xyz)
+		// Color id 0 is empty: its cube shrinks to a point, so it is neither seen nor drawn.
+		material.positionNode = positionLocal.mul(
+			select(id.equal(uint(0)), float(0), float(1)),
 		)
 		this.cells = new THREE.InstancedMesh(geometry, material, count)
 

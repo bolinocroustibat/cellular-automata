@@ -71,7 +71,7 @@ Rendering:
 - 1D: canvas, one pixel per cell, drawn line by line
 - 2D canvas: grid of squares. Conway, Immigration, Quad Life, and Langton have a resolution slider (default 2px); CCA and Entropy use one cell per pixel
 - 2D WebGPU: compute shader simulation for CCA, Conway, Immigration, Quad Life, Entropy, and Langton. Conway, Immigration, Quad Life, and Langton have a cell size slider (1–4 px, default 2); CCA and Entropy use one cell per pixel. A "steps per frame" slider sets the speed live (1–64, 1–100,000 for Langton, whose steps are one loop on the GPU)
-- 3D: Three.js `WebGPURenderer` on the shared device. A TSL compute shader runs each step; the cubes read their color from the state buffer, so nothing goes back to the CPU
+- 3D: Three.js `WebGPURenderer` on the shared device. A TSL compute shader runs each step; the cubes read their color from the state buffer, so nothing goes back to the CPU. Color id 0 is empty: its cubes shrink to a point and are not drawn
 
 Colors are RGB from a palette (including movie palettes). The window resize handler calls `reset()`. Neighbor access wraps on every dimension.
 
