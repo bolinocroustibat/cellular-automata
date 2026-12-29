@@ -140,9 +140,9 @@ export class Controls {
 		)
 
 		this.cca3dCubeDimensionBlade = this.pane.addBinding(
-			{ cca3dCubeDimension: 30 },
+			{ cca3dCubeDimension: 60 },
 			"cca3dCubeDimension",
-			{ label: "3D cube size", min: 20, max: 128, step: 1 },
+			{ label: "3D cube size", min: 50, max: 150, step: 1 },
 		)
 
 		this.cca3dColorsCountBlade = this.pane.addBinding(

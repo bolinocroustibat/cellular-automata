@@ -16,7 +16,7 @@ async function gpuInfo(): Promise<string> {
 // End of the backend-specific part.
 
 const ALGOS = ["cca-3D", "entropy-3D"] as const
-const SIZES = [30, 60, 100, 128] as const
+const SIZES = [60, 100, 128, 150] as const
 const WIDTH = 1920
 const HEIGHT = 1080
 const STEPS = 10
